@@ -481,12 +481,12 @@ func TestDurableExpiry(t *testing.T) {
 				if conflict {
 					// MS-SMB2 3.3.4.6: a disconnected open that would
 					// need a break is closed instead.
-					b.mustOpen(exclusive)
+					want(t, b.closeFile(b.mustOpen(exclusive)), 0)
 					expired(t, a, tt.req.Name, fid, false)
 					return
 				}
 				expired(t, a, tt.req.Name, fid, true)
-				b.mustOpen(exclusive)
+				want(t, b.closeFile(b.mustOpen(exclusive)), 0) // the next subtest opens the same name
 			})
 		}
 	}
