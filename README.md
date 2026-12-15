@@ -8,7 +8,7 @@ supported beyond the negotiate upgrade.
 |---|---|
 | `client` | connections, sessions, shares, files; `io/fs.FS` over a share |
 | `server` | the server, serving any `vfs.FS` |
-| `vfs`, `vfs/osfs`, `vfs/memfs` | the backend interface, a directory (confined with `os.Root`) and an in-memory filesystem |
+| `vfs`, `vfs/osfs`, `vfs/memfs`, `vfs/iofs` | the backend interface, a directory (confined with `os.Root`), an in-memory filesystem and a read-only adapter for any `io/fs.FS` |
 | `krb` | Kerberos initiator and keytab acceptor, on gokrb5 |
 | `smb2`, `dcerpc`, `ntlm`, `spnego` | wire codecs and authentication |
 
@@ -68,6 +68,10 @@ built-in SIDs unless `Server.Token` maps them to domain SIDs, and
 `Share.NoACL` turns the checks off for a share. `Share.DFS` makes a share
 a DFS root whose links refer clients to other shares. `Server.POSIX` offers
 the SMB3 POSIX extensions; owners come from `vfs.Info.Owner`.
+
+Any `io/fs.FS` serves read-only through `iofs.New`: an `embed.FS`, a
+`zip.Reader`, or `(*os.Root).FS()` (`os.DirFS` follows symlinks out of its
+directory). Set `ReadOnly` on its share.
 
 ## Demo programs
 
