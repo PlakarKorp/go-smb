@@ -17,7 +17,7 @@
 // Command smbserver serves directories, or in-memory filesystems, over SMB.
 //
 //	SMBSERVER_PASSWORD=secret smbserver -listen :4450 -user alice -keytab cifs.keytab \
-//	    -share data=/srv/data -share scratch=mem: -share pub=/srv/pub,ro,guest
+//	    -share data=/srv/data -share scratch=mem: -share pub=/srv/pub,ro,guest -share docs=zip:docs.zip
 //
 // Share options follow the path, comma-separated: ro, guest, encrypt and
 // noacl, which skips NT ACL checks. -sid alice=S-1-5-21-1-2-3-1104 gives
@@ -31,6 +31,7 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
 	"errors"
 	"flag"
@@ -50,6 +51,7 @@ import (
 	"github.com/PlakarKorp/go-smb/smb2"
 	"github.com/PlakarKorp/go-smb/spnego"
 	"github.com/PlakarKorp/go-smb/vfs"
+	"github.com/PlakarKorp/go-smb/vfs/iofs"
 	"github.com/PlakarKorp/go-smb/vfs/memfs"
 	"github.com/PlakarKorp/go-smb/vfs/osfs"
 )
@@ -75,7 +77,7 @@ func main() {
 	snapshot := flag.Bool("snapshot", false, "take an hourly previous version of mem: shares")
 	ktPath := flag.String("keytab", "", "accept Kerberos with the service keys of this keytab")
 	verbose := flag.Bool("v", false, "log connection errors")
-	flag.Var(&shares, "share", "name=path[,ro][,guest][,encrypt][,noacl]; path mem: for an in-memory share (repeatable)")
+	flag.Var(&shares, "share", "name=path[,ro][,guest][,encrypt][,noacl]; path mem: for an in-memory share, zip:file.zip to serve an archive read-only (repeatable)")
 	flag.Var(&sids, "sid", "user=SID[,group SID...]: the SIDs ACLs know the user by (repeatable)")
 	flag.Var(&links, "dfs", `share/link=\\server\share[\path][,...]: a DFS link and its targets (repeatable)`)
 	domain := flag.String("dfs-domain", "", "name[,name...]: answer domain and DC referrals for this domain")
@@ -219,10 +221,17 @@ func parseShare(spec string) (*server.Share, *memfs.FS, error) {
 	}
 	var fsys vfs.FS
 	var mem *memfs.FS
-	if parts[0] == "mem:" {
+	switch {
+	case parts[0] == "mem:":
 		mem = memfs.New()
 		fsys = mem
-	} else {
+	case strings.HasPrefix(parts[0], "zip:"):
+		z, err := zip.OpenReader(strings.TrimPrefix(parts[0], "zip:"))
+		if err != nil {
+			return nil, nil, fmt.Errorf("share %q: %w", name, err)
+		}
+		fsys, sh.ReadOnly = iofs.New(z), true
+	default:
 		root, err := osfs.New(parts[0])
 		if err != nil {
 			return nil, nil, fmt.Errorf("share %q: %w", name, err)

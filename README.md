@@ -76,8 +76,8 @@ directory). Set `ReadOnly` on its share.
 ## Demo programs
 
 `cmd/smbclient` drives a server from the command line; `smbclient
-//host/share demo` tours every feature. `cmd/smbserver` serves directories
-and in-memory shares. Passwords come from `SMBCLIENT_PASSWORD` and
+//host/share demo` tours every feature. `cmd/smbserver` serves directories,
+in-memory shares and zip archives. Passwords come from `SMBCLIENT_PASSWORD` and
 `SMBSERVER_PASSWORD`, never from flags.
 
 ## Tests
