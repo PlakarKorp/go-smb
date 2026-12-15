@@ -35,14 +35,14 @@ func (f *FS) Mknod(name string, mode fs.FileMode) error {
 	default:
 		return &fs.PathError{Op: "mknod", Path: name, Err: fs.ErrInvalid}
 	}
-	dir, base := path.Split(path.Clean(name))
-	if base == "" || base == "." || base == ".." {
+	// No trailing slash: os.Root before Go 1.25.12 follows a symlink
+	// out of the root when a path ends with one.
+	clean := path.Clean(name)
+	base := path.Base(clean)
+	if base == "." || base == ".." || base == "/" {
 		return &fs.PathError{Op: "mknod", Path: name, Err: fs.ErrInvalid}
 	}
-	if dir == "" {
-		dir = "."
-	}
-	d, err := f.root.Open(dir)
+	d, err := f.root.Open(path.Dir(clean))
 	if err != nil {
 		return mapErr(err)
 	}
