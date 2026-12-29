@@ -197,7 +197,7 @@ func (r *ndrReader) varying() int {
 		r.bad = true
 		return 0
 	}
-	return int(n)
+	return r.count(n, 1)
 }
 
 func (r *ndrReader) str() string { return r.chars(r.varying()) }

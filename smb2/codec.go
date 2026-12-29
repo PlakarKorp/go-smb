@@ -36,7 +36,7 @@ type decoder struct {
 }
 
 func (d *decoder) take(n int) []byte {
-	if d.bad || n < 0 || d.off+n > len(d.b) {
+	if d.bad || n < 0 || n > len(d.b)-d.off {
 		d.bad = true
 		return make([]byte, n&0xffff)
 	}
@@ -50,6 +50,10 @@ func (d *decoder) u16() uint16 { return le.Uint16(d.take(2)) }
 func (d *decoder) u32() uint32 { return le.Uint32(d.take(4)) }
 func (d *decoder) u64() uint64 { return le.Uint64(d.take(8)) }
 func (d *decoder) skip(n int)  { d.take(n) }
+
+// size reads a 32-bit length or offset, capped past the end of the buffer so
+// that adding to it does not wrap a 32-bit int.
+func (d *decoder) size() int { return int(min(uint64(d.u32()), uint64(len(d.b)+1))) }
 
 func (d *decoder) fileID() (id FileID) {
 	copy(id[:], d.take(16))
@@ -67,7 +71,7 @@ func (d *decoder) at(off, length int) []byte {
 	if length == 0 {
 		return nil
 	}
-	if d.bad || off < 0 || length < 0 || off+length > len(d.b) {
+	if d.bad || off < 0 || length < 0 || off > len(d.b)-length {
 		d.bad = true
 		return nil
 	}

@@ -83,7 +83,7 @@ func PatternDecode(src []byte) ([]byte, error) {
 		return nil, ErrCorrupt
 	}
 	n := int(le.Uint32(src[4:]))
-	if n > MaxOriginalSize {
+	if n < 0 || n > MaxOriginalSize {
 		return nil, ErrCorrupt
 	}
 	out := make([]byte, n)
@@ -108,7 +108,7 @@ func Decode(frame []byte) ([]byte, error) {
 		return nil, err
 	}
 	if hdr != nil {
-		if int(hdr.Offset) > len(rest) {
+		if uint64(hdr.Offset) > uint64(len(rest)) {
 			return nil, ErrCorrupt
 		}
 		data, err := Decompress(hdr.Algorithm, rest[hdr.Offset:], int(hdr.OriginalSize))

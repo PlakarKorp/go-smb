@@ -133,7 +133,7 @@ func field(msg []byte, off int) ([]byte, error) {
 	if n == 0 {
 		return nil, nil
 	}
-	if o+n > len(msg) || o < 0 {
+	if o < 0 || o > len(msg)-n {
 		return nil, ErrMalformed
 	}
 	return msg[o : o+n], nil

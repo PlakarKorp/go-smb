@@ -247,9 +247,11 @@ func TestMalformed(t *testing.T) {
 	}
 	ch, _ := s.Challenge(c.Negotiate())
 	bad := append([]byte(nil), ch...)
-	le.PutUint32(bad[16:], 0xffff) // target name offset out of range
-	if _, err := c.Authenticate(bad); err != ErrMalformed {
-		t.Fatal(err)
+	for _, off := range []uint32{0xffff, 0x7fffffff, 0x80000000, 0xffffffff} {
+		le.PutUint32(bad[16:], off) // target name offset out of range
+		if _, err := c.Authenticate(bad); err != ErrMalformed {
+			t.Fatalf("offset %#x: %v", off, err)
+		}
 	}
 	bad = append([]byte(nil), ch...)
 	le.PutUint32(bad[44:], 0xffff) // target info offset out of range

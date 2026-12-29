@@ -346,6 +346,8 @@ func TestShareEnum(t *testing.T) {
 	for name, stub := range map[string][]byte{
 		"CountMismatch": ndr(1, 1, 4, 2, 8, 1, 0, 0, 0, 0, 0, 0),
 		"CountTooLarge": ndr(1, 1, 4, 1000, 8, 1000),
+		"CountHuge":     ndr(1, 1, 4, uint32(1<<31), 8, uint32(1<<31)),
+		"NameHuge":      ndr(1, 1, 4, 1, 8, 1, 12, 0, 0, uint32(1<<31), 0, uint32(1<<31), 0),
 		"Truncated":     dcerpc.EncodeShareEnumResponse(1, shares)[:60],
 		"Empty":         nil,
 	} {

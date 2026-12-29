@@ -255,7 +255,7 @@ func DecodeInterfaces(b []byte) ([]NetworkInterface, error) {
 	var out []NetworkInterface
 	for off := 0; off < len(b); {
 		d := &decoder{b: b, off: off}
-		next := int(d.u32())
+		next := d.size()
 		f := NetworkInterface{IfIndex: d.u32(), Capability: d.u32()}
 		d.skip(4)
 		f.LinkSpeed = d.u64()

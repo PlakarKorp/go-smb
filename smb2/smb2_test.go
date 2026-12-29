@@ -21,6 +21,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -433,6 +434,91 @@ func TestDecodeRejects(t *testing.T) {
 				t.Fatalf("err = %v, want ErrMalformed", err)
 			}
 		})
+	}
+}
+
+// A length or an offset near the top of its 32 bits is past the end whatever
+// the size of int: neither its sign nor a wrapped sum may hide it.
+func TestHugeLengths(t *testing.T) {
+	const h = smb2.HeaderSize
+	req311 := &smb2.NegotiateRequest{Dialects: []smb2.Dialect{smb2.SMB311}, Contexts: []smb2.NegotiateContext{{Type: 1}}}
+	resp311 := &smb2.NegotiateResponse{DialectRevision: smb2.SMB311, Contexts: []smb2.NegotiateContext{{Type: 1}}}
+	create := &smb2.CreateRequest{Name: "a", Contexts: []smb2.CreateContext{{Name: "MxAc"}}}
+	eas := smb2.EncodeEAs([]smb2.EA{{Name: "a"}, {Name: "b"}})
+	notify := smb2.EncodeNotify([]smb2.NotifyEvent{{Name: "a"}, {Name: "b"}})
+	streams := smb2.EncodeStreams([]smb2.StreamInfo{{Name: "a"}, {Name: "b"}})
+	ifs := smb2.EncodeInterfaces([]smb2.NetworkInterface{{Family: 2, IP: make([]byte, 4)}, {Family: 2, IP: make([]byte, 4)}})
+	names, _ := smb2.EncodeDirEntries(smb2.FileNamesInformation, []smb2.DirEntry{{Name: "a"}, {Name: "b"}}, 1<<16)
+	sample := posixSample()
+	posix, _ := smb2.EncodeDirEntries(smb2.FilePosixInformation, []smb2.DirEntry{{Name: "a", Posix: &sample}, {Name: "b", Posix: &sample}}, 1<<16)
+	chained := smb2.EncodeChained(8, []smb2.ChainedPayload{{Algorithm: smb2.CompressionNone, Flags: smb2.CompressionFlagChainedHdr, Data: make([]byte, 8)}})
+
+	dir := func(class uint8) func([]byte) (int, error) {
+		return func(b []byte) (int, error) { e, err := smb2.DecodeDirEntries(class, b); return len(e), err }
+	}
+	decodeEAs := func(b []byte) (int, error) { e, err := smb2.DecodeEAs(b); return len(e), err }
+	decodeNotify := func(b []byte) (int, error) { e, err := smb2.DecodeNotify(b); return len(e), err }
+	decodeStreams := func(b []byte) (int, error) { e, err := smb2.DecodeStreams(b); return len(e), err }
+	decodeCreate := func(b []byte) (int, error) { _, err := smb2.DecodeCreateRequest(b); return 0, err }
+
+	tests := []struct {
+		name   string
+		buf    []byte
+		pos    int // of the 32-bit field
+		decode func([]byte) (int, error)
+		want   int // entries decoded; -1 for ErrMalformed
+	}{
+		{"NegotiateRequestContexts", msg(req311.Encode()), h + 28, func(b []byte) (int, error) { _, err := smb2.DecodeNegotiateRequest(b); return 0, err }, -1},
+		{"NegotiateResponseContexts", msg(resp311.Encode()), h + 60, func(b []byte) (int, error) { _, err := smb2.DecodeNegotiateResponse(b); return 0, err }, -1},
+		{"CreateContextsOffset", msg(create.Encode()), h + 48, decodeCreate, -1},
+		{"CreateContextsLength", msg(create.Encode()), h + 52, decodeCreate, -1},
+		{"WriteLength", msg((&smb2.WriteRequest{Data: []byte("x")}).Encode()), h + 4, func(b []byte) (int, error) { _, err := smb2.DecodeWriteRequest(b); return 0, err }, -1},
+		{"RenameLength", (&smb2.FileRenameInfo{FileName: "a"}).Encode(), 16, func(b []byte) (int, error) { _, err := smb2.DecodeFileRenameInfo(b); return 0, err }, -1},
+		{"ChainedLength", chained, 12, func(b []byte) (int, error) { _, _, _, err := smb2.DecodeCompressionHeader(b); return 0, err }, -1},
+
+		// These decoders take a name cut short.
+		{"FileAllName", (&smb2.FileAllInfo{Name: "a"}).Encode(), 96, func(b []byte) (int, error) {
+			f, err := smb2.DecodeFileAllInfo(b)
+			return len(f.Name), err
+		}, 1},
+		{"VolumeLabel", (&smb2.FsVolumeInfo{Label: "a"}).Encode(), 12, func(b []byte) (int, error) {
+			f, err := smb2.DecodeFsVolumeInfo(b)
+			return len(f.Label), err
+		}, 1},
+		{"AttributeName", (&smb2.FsAttributeInfo{Name: "a"}).Encode(), 8, func(b []byte) (int, error) {
+			f, err := smb2.DecodeFsAttributeInfo(b)
+			return len(f.Name), err
+		}, 1},
+
+		// A next entry past the end ends the list.
+		{"DirNext", names, 0, dir(smb2.FileNamesInformation), 1},
+		{"DirName", names, 8, dir(smb2.FileNamesInformation), -1},
+		{"PosixDirNext", posix, 0, dir(smb2.FilePosixInformation), 1},
+		{"StreamNext", streams, 0, decodeStreams, 1},
+		{"StreamName", streams, 4, decodeStreams, -1},
+		{"NotifyNext", notify, 0, decodeNotify, 1},
+		{"NotifyName", notify, 8, decodeNotify, -1},
+		{"EANext", eas, 0, decodeEAs, 1},
+		{"EANextFromSecond", eas, int(le.Uint32(eas)), decodeEAs, 2},
+		{"InterfaceNext", ifs, 0, func(b []byte) (int, error) { e, err := smb2.DecodeInterfaces(b); return len(e), err }, 1},
+	}
+	for _, tt := range tests {
+		// The last one is -12, the length of the first EA: added to the
+		// offset of the second in 32 bits, it goes back to the first.
+		for _, v := range []uint32{0x7fffffff, 0x80000000, 0xffffffff, 0xfffffff4} {
+			t.Run(fmt.Sprintf("%s/%#x", tt.name, v), func(t *testing.T) {
+				b := bytes.Clone(tt.buf)
+				le.PutUint32(b[tt.pos:], v)
+				n, err := tt.decode(b)
+				if tt.want < 0 {
+					if !errors.Is(err, smb2.ErrMalformed) {
+						t.Fatalf("err = %v, want ErrMalformed", err)
+					}
+				} else if err != nil || n != tt.want {
+					t.Fatalf("got %d %v, want %d", n, err, tt.want)
+				}
+			})
+		}
 	}
 }
 

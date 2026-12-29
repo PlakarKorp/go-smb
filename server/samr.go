@@ -265,11 +265,11 @@ func (s *Server) aliasMembership(builtin bool, sids [][]byte) []uint32 {
 // page cuts the part of all a call enumerating from resume returns under
 // about max bytes, and where the next one resumes.
 func page(all []dcerpc.SamEntry, resume, max uint32) ([]dcerpc.SamEntry, uint32, uint32) {
-	start := min(int(resume), len(all))
+	start := int(min(resume, uint32(len(all))))
 	end, size := start, 0
 	for end < len(all) {
 		size += 12 + 2*len(all[end].Name)
-		if end > start && size > int(max) {
+		if end > start && uint32(size) > max {
 			break
 		}
 		end++
@@ -733,7 +733,7 @@ func (p *pipe) samrDisplay(stub []byte) ([]byte, uint32) {
 		all[i] = dcerpc.SamEntry{RID: a.rid, Name: a.name}
 	}
 	part, next, st := page(all, index, max)
-	if len(part) > int(count) {
+	if uint32(len(part)) > count {
 		part, next, st = part[:count], index+count, dcerpc.StatusMoreEntries
 	}
 	ctl := uint32(acbNormal | acbPwNoExpire)
