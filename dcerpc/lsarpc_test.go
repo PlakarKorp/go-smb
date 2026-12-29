@@ -276,7 +276,7 @@ func TestLookupNames(t *testing.T) {
 		}
 	})
 	t.Run("failure", func(t *testing.T) {
-		_, _, err := dcerpc.ParseLookupNamesResponse(dcerpc.OpLsarLookupNames, ndr(0, 0, 0, 0, 0xc0000022))
+		_, _, err := dcerpc.ParseLookupNamesResponse(dcerpc.OpLsarLookupNames, ndr(0, 0, 0, 0, uint32(0xc0000022)))
 		wantStatus(t, err, 0xc0000022)
 	})
 	full := dcerpc.EncodeLookupNamesResponse(dcerpc.OpLsarLookupNames3, domains, items)
@@ -377,7 +377,7 @@ func TestLookupSids(t *testing.T) {
 	}{
 		{"truncated", full[:len(full)-12]},
 		{"translation count mismatch", ndr(0, 2, 0x20000, 3)},
-		{"failure", ndr(0, 0, 0, 0, 0xc0000022)},
+		{"failure", ndr(0, 0, 0, 0, uint32(0xc0000022))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, _, err := dcerpc.ParseLookupSidsResponse(dcerpc.OpLsarLookupSids2, tc.stub); err == nil {
@@ -423,7 +423,7 @@ func TestGetUserName(t *testing.T) {
 		})
 	}
 	t.Run("failure", func(t *testing.T) {
-		_, _, err := dcerpc.ParseGetUserNameResponse(ndr(0, 0, 0xc0000022))
+		_, _, err := dcerpc.ParseGetUserNameResponse(ndr(0, 0, uint32(0xc0000022)))
 		wantStatus(t, err, 0xc0000022)
 	})
 	t.Run("truncated", func(t *testing.T) {

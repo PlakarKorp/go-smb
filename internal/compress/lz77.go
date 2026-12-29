@@ -23,7 +23,7 @@ func LZ77Compress(src []byte) []byte {
 	flagCount, flagPos, halfByte := 0, 0, 0
 	m := newMatcher(src, 8192)
 	for i := 0; i < len(src); {
-		off, n := m.find(i, 8192, 1<<32-1)
+		off, n := m.find(i, 8192, len(src))
 		if n == 0 {
 			out = append(out, src[i])
 			m.insert(i)
