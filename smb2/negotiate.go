@@ -83,6 +83,9 @@ func appendContexts(b []byte, ctxs []NegotiateContext) []byte {
 func decodeContexts(d *decoder, off, count int) []NegotiateContext {
 	var ctxs []NegotiateContext
 	for i := 0; i < count; i++ {
+		if off < 0 || off > len(d.b) {
+			d.bad = true // before pad8 can wrap a 32-bit int
+		}
 		off = pad8(off)
 		if d.bad || off+8 > len(d.b) {
 			d.bad = true

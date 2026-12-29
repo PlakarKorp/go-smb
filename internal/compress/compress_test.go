@@ -128,6 +128,7 @@ func TestDecompressCorrupt(t *testing.T) {
 		{"none size mismatch", smb2.CompressionNone, []byte("abc"), 2},
 		{"pattern short", smb2.CompressionPatternV1, []byte{1, 0, 0, 0, 4}, 4},
 		{"pattern over limit", smb2.CompressionPatternV1, PatternEncode(1, MaxOriginalSize+1), 4},
+		{"pattern length past int32", smb2.CompressionPatternV1, []byte{1, 0, 0, 0, 0, 0, 0, 0x80}, 4},
 		{"pattern size mismatch", smb2.CompressionPatternV1, PatternEncode(1, 3), 4},
 
 		{"lz77 no flags", smb2.CompressionLZ77, nil, 1},
@@ -140,6 +141,7 @@ func TestDecompressCorrupt(t *testing.T) {
 		{"lz77 length word too small", smb2.CompressionLZ77, cat(ones, []byte{7, 0, 0x0f, 0xff, 21, 0}), 400},
 		{"lz77 offset before start", smb2.CompressionLZ77, cat(ones, []byte{0, 0}), 3},
 		{"lz77 match past size", smb2.CompressionLZ77, cat([]byte{0, 0, 0, 0x40}, []byte{'a', 0, 0}), 2},
+		{"lz77 match length past int32", smb2.CompressionLZ77, cat([]byte{0, 0, 0, 0x40}, []byte{'a', 7, 0, 0x0f, 0xff, 0, 0, 0xff, 0xff, 0xff, 0x7f, 'b'}), 2},
 
 		{"lznt1 chunk past input", smb2.CompressionLZNT1, []byte{0x0f, 0xb0, 0, 0}, 4},
 		{"lznt1 end marker early", smb2.CompressionLZNT1, []byte{0, 0}, 4},
@@ -213,6 +215,7 @@ func TestDecodeCorrupt(t *testing.T) {
 		{"truncated header", []byte("\xfcSMB\x01\x00")},
 		{"size over limit", unchained(smb2.CompressionHeader{OriginalSize: MaxOriginalSize + 1, Algorithm: smb2.CompressionLZ77}, nil)},
 		{"offset past end", unchained(smb2.CompressionHeader{OriginalSize: 4, Algorithm: smb2.CompressionLZ77, Offset: 10}, []byte("abc"))},
+		{"offset past int32", unchained(smb2.CompressionHeader{OriginalSize: 4, Algorithm: smb2.CompressionLZ77, Offset: 1 << 31}, []byte("abc"))},
 		{"bad payload", unchained(smb2.CompressionHeader{OriginalSize: 40, Algorithm: smb2.CompressionLZ77}, []byte{0, 0, 0, 0})},
 		{"chain longer than total", chained(4, none([]byte("abcdefgh")))},
 		{"chain shorter than total", chained(20, none([]byte("abcd")))},

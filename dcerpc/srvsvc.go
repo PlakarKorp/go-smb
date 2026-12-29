@@ -111,7 +111,7 @@ func ParseShareEnumResponse(stub []byte) ([]ShareInfo, error) {
 		return nil, r.err()
 	}
 	count := int(r.u32())
-	if count != n || count > len(stub)/12 {
+	if count != n || count < 0 || count > len(stub)/12 {
 		return nil, ErrMalformed
 	}
 	shares := make([]ShareInfo, count)

@@ -581,6 +581,7 @@ func TestSDRejected(t *testing.T) {
 	}{
 		{"owner inside the header", bad(func(b []byte) { le.PutUint32(b[4:], 10) })},
 		{"owner past the end", bad(func(b []byte) { le.PutUint32(b[4:], uint32(len(b))) })},
+		{"owner past int32", bad(func(b []byte) { le.PutUint32(b[4:], 1<<31) })},
 		{"SID overruns", bad(func(b []byte) { b[52+1] = 0xff; le.PutUint32(b[4:], 52) })},
 		{"ACL too short", bad(func(b []byte) { le.PutUint16(b[60+2:], 4) })},
 	}

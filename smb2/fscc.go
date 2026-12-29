@@ -143,7 +143,7 @@ func DecodeFileAllInfo(b []byte) (*FileAllInfo, error) {
 	f.Position = d.u64()
 	f.Mode = d.u32()
 	f.Alignment = d.u32()
-	n := int(d.u32())
+	n := d.size()
 	if err := d.err(); err != nil {
 		return nil, err
 	}
@@ -299,17 +299,17 @@ func DecodeDirEntries(class uint8, b []byte) ([]DirEntry, error) {
 	var out []DirEntry
 	for off := 0; off < len(b); {
 		d := &decoder{b: b, off: off}
-		next := int(d.u32())
+		next := d.size()
 		e := DirEntry{FileIndex: d.u32()}
 		var nameLen int
 		if class == FileNamesInformation {
-			nameLen = int(d.u32())
+			nameLen = d.size()
 		} else {
 			e.CreationTime, e.LastAccessTime = Filetime(d.u64()), Filetime(d.u64())
 			e.LastWriteTime, e.ChangeTime = Filetime(d.u64()), Filetime(d.u64())
 			e.EndOfFile, e.AllocationSize = d.u64(), d.u64()
 			e.FileAttributes = d.u32()
-			nameLen = int(d.u32())
+			nameLen = d.size()
 			if class != FileDirectoryInformation {
 				e.EaSize = d.u32()
 			}
@@ -349,10 +349,10 @@ func decodePosixDirEntries(b []byte) ([]DirEntry, error) {
 	var out []DirEntry
 	for off := 0; off < len(b); {
 		d := &decoder{b: b, off: off}
-		next := int(d.u32())
+		next := d.size()
 		e := DirEntry{FileIndex: d.u32()}
 		p := d.filePosix()
-		e.Name = DecodeUTF16(d.take(int(d.u32())))
+		e.Name = DecodeUTF16(d.take(d.size()))
 		if err := d.err(); err != nil {
 			return nil, err
 		}
@@ -394,7 +394,7 @@ func DecodeFileRenameInfo(b []byte) (*FileRenameInfo, error) {
 	f := &FileRenameInfo{ReplaceIfExists: d.u8() != 0}
 	d.skip(7)
 	f.RootDirectory = d.u64()
-	n := int(d.u32())
+	n := d.size()
 	f.FileName = DecodeUTF16(d.take(n))
 	return f, d.err()
 }
@@ -434,8 +434,8 @@ func DecodeStreams(b []byte) ([]StreamInfo, error) {
 	var out []StreamInfo
 	for off := 0; off < len(b); {
 		d := &decoder{b: b, off: off}
-		next := int(d.u32())
-		n := int(d.u32())
+		next := d.size()
+		n := d.size()
 		s := StreamInfo{Size: d.u64(), AllocationSize: d.u64()}
 		s.Name = DecodeUTF16(d.take(n))
 		if err := d.err(); err != nil {
@@ -487,7 +487,7 @@ func DecodeEAs(b []byte) ([]EA, error) {
 	var out []EA
 	for off := 0; off < len(b); {
 		d := &decoder{b: b, off: off}
-		next := int(d.u32())
+		next := d.size()
 		e := EA{Flags: d.u8()}
 		nl := int(d.u8())
 		vl := int(d.u16())
@@ -562,7 +562,7 @@ func (f *FsVolumeInfo) Encode() []byte {
 func DecodeFsVolumeInfo(b []byte) (*FsVolumeInfo, error) {
 	d := &decoder{b: b}
 	f := &FsVolumeInfo{CreationTime: Filetime(d.u64()), SerialNumber: d.u32()}
-	n := int(d.u32())
+	n := d.size()
 	f.SupportsObjects = d.u8() != 0
 	d.skip(1)
 	if err := d.err(); err != nil {
@@ -605,7 +605,7 @@ func (f *FsAttributeInfo) Encode() []byte {
 func DecodeFsAttributeInfo(b []byte) (*FsAttributeInfo, error) {
 	d := &decoder{b: b}
 	f := &FsAttributeInfo{Attributes: d.u32(), MaximumComponentNameLength: d.u32()}
-	n := int(d.u32())
+	n := d.size()
 	if err := d.err(); err != nil {
 		return nil, err
 	}
@@ -645,9 +645,9 @@ func DecodeNotify(b []byte) ([]NotifyEvent, error) {
 	var out []NotifyEvent
 	for off := 0; off < len(b); {
 		d := &decoder{b: b, off: off}
-		next := int(d.u32())
+		next := d.size()
 		e := NotifyEvent{Action: d.u32()}
-		e.Name = DecodeUTF16(d.take(int(d.u32())))
+		e.Name = DecodeUTF16(d.take(d.size()))
 		if err := d.err(); err != nil {
 			return nil, err
 		}

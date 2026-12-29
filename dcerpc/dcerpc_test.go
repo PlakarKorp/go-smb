@@ -300,7 +300,7 @@ func TestShareEnum(t *testing.T) {
 	t.Run("Response", func(t *testing.T) {
 		stub := dcerpc.EncodeShareEnumResponse(1, shares)
 		want := ndr(1, 1, 0x20004, 2, 0x20008, 2,
-			0x2000c, 0x80000003, 0x20010, 0x20014, 0, 0x20018,
+			0x2000c, uint32(0x80000003), 0x20010, 0x20014, 0, 0x20018,
 			"IPC$", "IPC Service", "data", "",
 			2, 0x2001c, 0, 0)
 		if !bytes.Equal(stub, want) {
@@ -346,6 +346,8 @@ func TestShareEnum(t *testing.T) {
 	for name, stub := range map[string][]byte{
 		"CountMismatch": ndr(1, 1, 4, 2, 8, 1, 0, 0, 0, 0, 0, 0),
 		"CountTooLarge": ndr(1, 1, 4, 1000, 8, 1000),
+		"CountHuge":     ndr(1, 1, 4, uint32(1<<31), 8, uint32(1<<31)),
+		"NameHuge":      ndr(1, 1, 4, 1, 8, 1, 12, 0, 0, uint32(1<<31), 0, uint32(1<<31), 0),
 		"Truncated":     dcerpc.EncodeShareEnumResponse(1, shares)[:60],
 		"Empty":         nil,
 	} {

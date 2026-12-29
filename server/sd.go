@@ -48,7 +48,7 @@ func parseSD(b []byte) (*sd, bool) {
 		if off == 0 {
 			return nil, true
 		}
-		if off < 20 || int(off)+8 > len(b) {
+		if off < 20 || uint64(off)+8 > uint64(len(b)) {
 			return nil, false
 		}
 		n := 8 + 4*int(b[off+1]) // SID

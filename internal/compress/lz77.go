@@ -23,7 +23,7 @@ func LZ77Compress(src []byte) []byte {
 	flagCount, flagPos, halfByte := 0, 0, 0
 	m := newMatcher(src, 8192)
 	for i := 0; i < len(src); {
-		off, n := m.find(i, 8192, 1<<32-1)
+		off, n := m.find(i, 8192, len(src))
 		if n == 0 {
 			out = append(out, src[i])
 			m.insert(i)
@@ -153,7 +153,7 @@ func LZ77Decompress(src []byte, size int) ([]byte, error) {
 			}
 			n += 7
 		}
-		n += 3
+		n += 3 // may wrap a 32-bit int; copyMatch refuses it
 		var err error
 		if out, err = copyMatch(out, off, n, size); err != nil {
 			return nil, err
@@ -165,7 +165,7 @@ func LZ77Decompress(src []byte, size int) ([]byte, error) {
 // copyMatch appends n bytes copied from off bytes back, byte by byte so
 // overlapping matches repeat, refusing to grow past size.
 func copyMatch(out []byte, off, n, size int) ([]byte, error) {
-	if off > len(out) || n > size-len(out) {
+	if n < 0 || off > len(out) || n > size-len(out) {
 		return nil, ErrCorrupt
 	}
 	start := len(out) - off

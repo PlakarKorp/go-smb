@@ -74,3 +74,12 @@ jobs:
       run: |
         grep -B1 -A3 '<failure' junit.xml || true
         exit 1
+
+    # vet also compiles the tests; 386 runs on the amd64 runner, arm does not.
+    - name: Vet and test on 32-bit
+      env:
+        CGO_ENABLED: 0
+      run: |
+        GOARCH=arm GOARM=7 go vet ./...
+        GOARCH=386 go vet ./...
+        GOARCH=386 go test -timeout 10m ./...
