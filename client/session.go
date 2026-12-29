@@ -25,6 +25,8 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/PlakarKorp/go-smb/internal/channel"
@@ -342,6 +344,7 @@ func (c *conn) processContexts(ctxs []smb2.NegotiateContext) error {
 // Session is an authenticated SMB session.
 type Session struct {
 	c        *conn
+	auth     Authenticator
 	id       uint64
 	flags    uint16
 	ownsConn bool
@@ -356,6 +359,9 @@ type Session struct {
 	preauth      channel.Preauth
 	sessionKey   []byte
 	validated    bool
+
+	reauthMu sync.Mutex
+	reauths  atomic.Uint64 // completed reauthentications
 }
 
 // NewSession sets up another session on the connection of an existing one.
@@ -378,7 +384,7 @@ func (d *Dialer) setup(ctx context.Context, c *conn, orig *Session) (*Session, e
 	if err != nil {
 		return nil, fmt.Errorf("session setup: %w", err)
 	}
-	s := &Session{c: c, preauth: c.preauth}
+	s := &Session{c: c, auth: auth, preauth: c.preauth}
 	var flags uint8
 	if orig != nil {
 		// The binding request is signed with the session's key, MS-SMB2

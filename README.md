@@ -34,6 +34,10 @@ SMB3 POSIX extensions: names become case-sensitive POSIX paths, `Stat` and
 `ReadDir` report modes, link counts and owner SIDs (`FileInfo.Posix`), and
 `Chmod` sets the mode.
 
+When the server ends a session with its Kerberos ticket, the client
+authenticates again with the same `Authenticator` and carries on: trees and
+open files are kept. A credential cache lasts only as long as its TGT.
+
 `client.NewPool` opens UNC paths on any number of servers, one session per
 server and one tree per share, and follows DFS referrals:
 

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"time"
 
 	"github.com/PlakarKorp/go-smb/internal/channel"
 	"github.com/PlakarKorp/go-smb/smb2"
@@ -238,7 +239,9 @@ func (c *conn) handle(msg []byte, encrypted bool) error {
 				if err := s.signer.Verify(msg); err != nil {
 					return fmt.Errorf("smb: %v response: %w", hdr.Command, err)
 				}
-			} else if s.signRequired && hdr.Status != smb2.StatusPending {
+			} else if s.signRequired && hdr.Status != smb2.StatusPending && hdr.Status != smb2.StatusNetworkSessionExpired {
+				// A server may not sign for an expired session. Forging
+				// that status only gains a reauthentication.
 				return fmt.Errorf("smb: unsigned %v response on a signed session", hdr.Command)
 			}
 		}
@@ -402,7 +405,38 @@ func (c *conn) roundTrip(ctx context.Context, r *request, ok ...smb2.Status) (*r
 
 // compound sends reqs as one compound and waits for all responses. The
 // returned slice always has one entry per request; each carries its own err.
+// It reauthenticates a session that expired, as one does with its Kerberos
+// ticket, and sends reqs again: the server ran none of them.
 func (c *conn) compound(ctx context.Context, reqs []*request, ok ...smb2.Status) ([]*response, error) {
+	s := reqs[0].sess
+	for try := 0; ; try++ {
+		var reauths uint64
+		if s != nil {
+			reauths = s.reauths.Load()
+		}
+		out, err := c.compoundOnce(ctx, reqs, ok...)
+		if err != nil || s == nil || !errors.Is(out[0].err, smb2.StatusNetworkSessionExpired) || try > len(reauthDelays) {
+			return out, err
+		}
+		if try > 0 {
+			// Our clock is behind the server's: the ticket that just
+			// expired there is still good here, and was used again.
+			select {
+			case <-time.After(reauthDelays[try-1]):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		if err := s.reauthenticate(ctx, reauths); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// reauthDelays space the reauthentications of a session that stays expired.
+var reauthDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+
+func (c *conn) compoundOnce(ctx context.Context, reqs []*request, ok ...smb2.Status) ([]*response, error) {
 	ids, calls, _, err := c.send(ctx, reqs)
 	if err != nil {
 		return nil, err
