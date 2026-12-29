@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -190,8 +191,12 @@ func (f *FS) Chtimes(name string, atime, mtime time.Time) error {
 }
 
 // nanoOverflow reports a time os.Chtimes would wrap: it counts
-// nanoseconds since 1970 in an int64, good until 2262.
+// nanoseconds since 1970 in an int64, good until 2262, and 32-bit systems may
+// hold the seconds in an int32, good until 2038.
 func nanoOverflow(t time.Time) bool {
+	if s := t.Unix(); strconv.IntSize == 32 && s != int64(int32(s)) {
+		return true
+	}
 	return t.Year() >= 2262 || t.Year() <= 1677
 }
 

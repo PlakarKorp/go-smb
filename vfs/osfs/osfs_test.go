@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -681,9 +682,17 @@ func TestChtimes(t *testing.T) {
 	fsys, _ := setup(t)
 	for _, ts := range []time.Time{
 		time.Date(2024, 2, 29, 1, 2, 3, 0, time.UTC),
-		time.Unix(15032385535, 0), // past 2262, where nanoseconds overflow
+		time.Date(2050, 1, 1, 0, 0, 0, 0, time.UTC), // past 2038, where 32-bit seconds overflow
+		time.Unix(15032385535, 0),                   // past 2262, where nanoseconds overflow
 	} {
-		if err := fsys.Chtimes("d/f", ts, ts); err != nil {
+		err := fsys.Chtimes("d/f", ts, ts)
+		if strconv.IntSize == 32 && ts.Year() > 2038 {
+			if err == nil {
+				t.Fatalf("%v does not fit 32-bit seconds and was not refused", ts)
+			}
+			continue
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 		if runtime.GOOS == "darwin" && ts.Year() > 2262 {
@@ -697,7 +706,7 @@ func TestChtimes(t *testing.T) {
 			t.Fatalf("times %v %v, want %v", st.ModTime, st.AccessTime, ts)
 		}
 	}
-	if err := fsys.Chtimes("nope", time.Unix(15032385535, 0), time.Now()); !errors.Is(err, fs.ErrNotExist) {
+	if err := fsys.Chtimes("nope", time.Unix(15032385535, 0), time.Now()); strconv.IntSize == 64 && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("missing file: %v", err)
 	}
 }
